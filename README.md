@@ -79,7 +79,7 @@ message. Status is kept in memory, so a restart sends current problems once agai
 ```
 OK      github.com -> 48 days left
 WARNING example.com -> expires in 9 days!
-INVALID expired.badssl.com -> expired or not trusted
+INVALID expired.badssl.com -> TLS handshake failed: (certificate_expired) ...
 ERROR   doesnotexist12345.ir -> domain not found
 Total: 2060 ms
 ```
@@ -88,13 +88,14 @@ Total: 2060 ms
 |-----------|----------------------------------------------------------|
 | `OK`      | Certificate is valid and has more than 14 days left      |
 | `WARNING` | Certificate is valid but expires in less than 14 days    |
-| `INVALID` | Certificate is expired or not trusted                    |
-| `ERROR`   | Host unreachable, domain not found, or connection failed |
+| `INVALID` | TLS handshake failed; the message says why (e.g. expired) |
+| `TIMEOUT` | No response within 5 seconds |
+| `ERROR`   | Domain not found or connection failed |
 
 ## Roadmap
 
-- [ ] Run checks on a schedule
-- [ ] Telegram / Discord alerts
+- [x] Run checks on a schedule
+- [x] Telegram alerts (only on status change)
 - [ ] YAML configuration
 - [ ] Docker image
 - [ ] Unit tests and CI
