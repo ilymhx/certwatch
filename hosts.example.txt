@@ -1,0 +1,4 @@
+# One host per line. Lines starting with # are ignored.
+example.com
+github.com
+expired.badssl.com
