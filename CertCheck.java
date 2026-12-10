@@ -1,3 +1,5 @@
+import java.util.HashMap;
+import java.util.Map;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import java.net.UnknownHostException;
@@ -30,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 
 
 public class CertCheck {
+    static final Map<String, String> lastStatus = new HashMap<>();
     static long getDaysLeft(String host, int port) throws Exception {
     SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
 
@@ -81,21 +84,29 @@ static void runChecks(List<String> hosts, int port, int warnDays) throws Excepti
         futures.add(pool.submit(() -> checkHost(host, port, warnDays)));
     }
 
-    List<String> problems = new ArrayList<>();
+    List<String> changes = new ArrayList<>();
 
-    for (Future<String> f : futures) {
-        String result = f.get();
+    for (int i = 0; i < hosts.size(); i++) {
+        String host = hosts.get(i);
+        String result = futures.get(i).get();
         System.out.println(result);
-        if (!result.startsWith("OK")) {
-            problems.add(result);
+
+        String status = result.split("\\s+")[0];
+        String previous = lastStatus.put(host, status);
+
+        boolean isProblem = !status.equals("OK");
+        boolean changed = (previous == null) ? isProblem : !previous.equals(status);
+
+        if (changed) {
+            changes.add(isProblem ? result : "RECOVERED " + host + " -> " + result);
         }
     }
 
     pool.shutdown();
     System.out.println("Total: " + (System.currentTimeMillis() - start) + " ms");
 
-    if (!problems.isEmpty()) {
-        sendTelegram("CertWatch alert:\n" + String.join("\n", problems));
+    if (!changes.isEmpty()) {
+        sendTelegram("CertWatch:\n" + String.join("\n", changes));
     }
 }
 
