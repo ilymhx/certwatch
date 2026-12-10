@@ -19,7 +19,12 @@ import java.time.LocalDateTime;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.net.SocketTimeoutException;
-
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 
 
 
@@ -66,21 +71,6 @@ static String checkHost(String host, int port, int warnDays){
     }
 
 }
-
-
-static List<String> loadHosts(String file) throws IOException {
-    List<String> hosts = new ArrayList<>();
-
-    for (String line : Files.readAllLines(Path.of(file))){
-        String trimmed = line.trim();
-        if (trimmed.isEmpty() || trimmed.startsWith("#")){
-            continue;
-        }
-        hosts.add(trimmed);
-      }
-    return hosts;
-}
-
 static void runChecks(List<String> hosts, int port, int warnDays) throws Exception {
     long start = System.currentTimeMillis();
 
@@ -91,12 +81,67 @@ static void runChecks(List<String> hosts, int port, int warnDays) throws Excepti
         futures.add(pool.submit(() -> checkHost(host, port, warnDays)));
     }
 
+    List<String> problems = new ArrayList<>();
+
     for (Future<String> f : futures) {
-        System.out.println(f.get());
+        String result = f.get();
+        System.out.println(result);
+        if (!result.startsWith("OK")) {
+            problems.add(result);
+        }
     }
 
     pool.shutdown();
     System.out.println("Total: " + (System.currentTimeMillis() - start) + " ms");
+
+    if (!problems.isEmpty()) {
+        sendTelegram("CertWatch alert:\n" + String.join("\n", problems));
+    }
+}
+
+static List<String> loadHosts(String file) throws IOException {
+    List<String> hosts = new ArrayList<>();
+
+    for (String line : Files.readAllLines(Path.of(file))) {
+        String trimmed = line.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+            continue;
+        }
+        hosts.add(trimmed);
+    }
+    return hosts;
+}
+
+
+static void sendTelegram(String text) {
+    String token = System.getenv("TELEGRAM_BOT_TOKEN");
+    String chatId = System.getenv("TELEGRAM_CHAT_ID");
+
+    if (token == null || chatId == null) {
+        System.out.println("Telegram not configured, skipping alert.");
+        return;
+    }
+
+    try {
+        String body = "chat_id=" + URLEncoder.encode(chatId, StandardCharsets.UTF_8)
+                + "&text=" + URLEncoder.encode(text, StandardCharsets.UTF_8);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.telegram.org/bot" + token + "/sendMessage"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .timeout(Duration.ofSeconds(10))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+
+        HttpResponse<String> response = HttpClient.newHttpClient()
+                .send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() != 200) {
+            System.out.println("Telegram error: HTTP " + response.statusCode());
+        }
+    } catch (Exception e) {
+        System.out.println("Telegram send failed: " + e.getMessage());
+    }
 }
 
 
