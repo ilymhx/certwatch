@@ -15,6 +15,13 @@ import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.time.LocalDateTime;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.net.SocketTimeoutException;
+
+
+
 
 
 public class CertCheck {
@@ -51,7 +58,9 @@ static String checkHost(String host, int port, int warnDays){
     }catch (UnknownHostException e) {
        return "ERROR   " + host + " -> domain not found";
     }catch (SSLHandshakeException e){
-       return "INVALID " + host + " -> expired or not trusted";
+       return "INVALID " + host + " -> TLS handshake failed: " + e.getMessage();
+    }catch (SocketTimeoutException e) {
+       return "TIMEOUT " + host + " -> no response within 5 seconds";
     }catch (Exception e) { 
        return "ERROR   " + host + " -> " + e.getMessage();
     }
@@ -72,13 +81,7 @@ static List<String> loadHosts(String file) throws IOException {
     return hosts;
 }
 
-public static void main(String[] args) throws Exception {
-    String file = args.length > 0 ? args[0] : "hosts.txt";
-    List<String> hosts = loadHosts(file);
-
-    int port = 443;
-    int warnDays = 14;
-
+static void runChecks(List<String> hosts, int port, int warnDays) throws Exception {
     long start = System.currentTimeMillis();
 
     ExecutorService pool = Executors.newFixedThreadPool(10);
@@ -94,5 +97,30 @@ public static void main(String[] args) throws Exception {
 
     pool.shutdown();
     System.out.println("Total: " + (System.currentTimeMillis() - start) + " ms");
+}
+
+
+public static void main(String[] args) throws Exception {
+    String file = args.length > 0 ? args[0] : "hosts.txt";
+    int intervalMinutes = args.length > 1 ? Integer.parseInt(args[1]) : 0;
+
+    List<String> hosts = loadHosts(file);
+    int port = 443;
+    int warnDays = 14;
+
+    if (intervalMinutes <= 0) {
+        runChecks(hosts, port, warnDays);
+        return;
+    }
+
+    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    scheduler.scheduleAtFixedRate(() -> {
+        try {
+            System.out.println("--- " + LocalDateTime.now() + " ---");
+            runChecks(hosts, port, warnDays);
+        } catch (Exception e) {
+            System.out.println("Run failed: " + e.getMessage());
+        }
+    }, 0, intervalMinutes, TimeUnit.MINUTES);
   }
 }
