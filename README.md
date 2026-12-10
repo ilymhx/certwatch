@@ -50,6 +50,30 @@ you can renew certificates before your visitors see an error.
    java CertCheck.java my-hosts.txt
    ```
 
+### Run on a schedule
+
+Pass the interval in minutes as a second argument:
+
+```bash
+java CertCheck.java hosts.txt 60   # check every 60 minutes
+```
+
+### Telegram alerts
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Send any message to your bot, then find your chat id via
+   `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+3. Export both values before running (never put them in code or commit them):
+
+```bash
+export TELEGRAM_BOT_TOKEN=<your-token>
+export TELEGRAM_CHAT_ID=<your-chat-id>
+```
+
+An alert is sent only when a host's status **changes**, so you won't get the
+same message every hour. If a host goes back to `OK`, you get a `RECOVERED`
+message. Status is kept in memory, so a restart sends current problems once again.
+
 ## Example output
 
 ```
